@@ -18,9 +18,12 @@ import type {
   VideoDetection,
 } from './types/video'
 
+import { usePreferencesStore } from './stores/preferencesStore'
+
 const detection = ref<VideoDetection | null>(null)
 const loading = ref(false)
 const error = ref('')
+const preferences = usePreferencesStore()
 
 async function execute(
   action: VideoAction = 'detect',
@@ -54,11 +57,29 @@ function changeVolume(event: Event) {
   execute('setVolume', Number(input.value))
 }
 
-onMounted(() => execute('detect'))
+onMounted(async () => {
+  await preferences.load()
+
+  if (preferences.settings.autoDetectOnOpen) {
+    await execute('detect')
+  }
+})
+
+async function saveCurrentVolume() {
+  if (!detection.value?.video) return
+
+  const volume = Math.round(
+    detection.value.video.volume * 100
+  )
+
+  await preferences.save({
+    preferredVolume: volume,
+  })
+}
 </script>
 
 <template>
-  <main class="w-[340px] p-5">
+  <main class="w-full p-5">
 
     <header class="flex items-center gap-3">
       <div class="rounded-xl bg-violet-600 p-3">
@@ -205,10 +226,89 @@ onMounted(() => execute('detect'))
       </p>
 
       <p v-else-if="!error" class="text-sm text-zinc-400">
-        No se encontraron videos.
+        {{ detection
+          ? 'No se encontraron videos.'
+          : 'Pulsa actualizar para buscar videos.' }}
       </p>
 
     </section>
+    <details
+      class="mt-4 rounded-xl border border-zinc-700 bg-zinc-900 p-4"
+    >
+      <summary class="cursor-pointer font-semibold">
+        Preferencias
+      </summary>
+
+      <div class="mt-4 space-y-4">
+
+        <div class="flex items-center justify-between gap-3">
+          <span class="text-sm text-zinc-400">
+            Detección automática
+          </span>
+
+          <button
+            class="rounded-lg bg-zinc-800 px-3 py-2 text-xs"
+            :disabled="!preferences.ready || preferences.saving"
+            @click="preferences.save({
+              autoDetectOnOpen:
+                !preferences.settings.autoDetectOnOpen
+            })"
+          >
+            {{ preferences.settings.autoDetectOnOpen
+              ? 'Activada'
+              : 'Desactivada' }}
+          </button>
+        </div>
+
+        <div class="flex justify-between text-sm">
+          <span class="text-zinc-400">
+            Volumen preferido
+          </span>
+
+          <span>
+            {{ preferences.settings.preferredVolume === null
+              ? 'Sin guardar'
+              : `${preferences.settings.preferredVolume}%` }}
+          </span>
+        </div>
+
+        <button
+          class="w-full rounded-lg bg-zinc-800 p-2 text-sm disabled:opacity-50"
+          :disabled="
+            !detection?.video ||
+            loading ||
+            !preferences.ready ||
+            preferences.saving
+          "
+          @click="saveCurrentVolume"
+        >
+          Guardar volumen actual
+        </button>
+
+        <button
+          class="w-full rounded-lg bg-violet-600 p-2 text-sm disabled:opacity-50"
+          :disabled="
+            !detection?.video ||
+            loading ||
+            preferences.settings.preferredVolume === null
+          "
+          @click="execute(
+            'setVolume',
+            preferences.settings.preferredVolume ?? 0
+          )"
+        >
+          Aplicar volumen guardado
+        </button>
+
+        <p
+          v-if="preferences.error"
+          class="text-xs text-red-400"
+        >
+          {{ preferences.error }}
+        </p>
+
+      </div>
+    </details>
 
     <footer class="mt-5 text-center text-xs text-zinc-500">
       FloatVideo Free · v0.1.0
