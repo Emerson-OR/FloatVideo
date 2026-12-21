@@ -14,6 +14,10 @@ import type {
   VideoDetection,
 } from '../types/video'
 
+import { useLabels } from '../locales'
+
+const labels = useLabels()
+
 defineProps<{
   detection: VideoDetection | null
   loading: boolean
@@ -23,6 +27,7 @@ defineProps<{
 const emit = defineEmits<{
   action: [action: VideoAction, volume?: number]
 }>()
+
 
 function changeVolume(event: Event) {
   const input = event.target as HTMLInputElement
@@ -39,12 +44,12 @@ function changeVolume(event: Event) {
 
       <h2 class="flex items-center gap-2 font-semibold">
         <Video :size="18" class="text-violet-400" />
-        Control multimedia
+        {{ labels.mediaControls }}
       </h2>
 
       <button
-        aria-label="Actualizar detección"
-        title="Actualizar detección"
+        :aria-label="labels.refresh"
+        :title="labels.refresh"
         :disabled="loading"
         @click="emit('action', 'detect')"
       >
@@ -67,7 +72,7 @@ function changeVolume(event: Event) {
     <template v-if="detection?.video">
 
       <p class="font-medium text-emerald-400">
-        Video detectado
+        {{ labels.videoDetected }}
       </p>
 
       <p class="text-sm text-zinc-400">
@@ -84,8 +89,8 @@ function changeVolume(event: Event) {
 
         <span class="text-zinc-400">
           {{ detection.video.paused
-            ? 'Pausado'
-            : 'No pausado' }}
+            ? labels.paused
+            : labels.notPaused }}
         </span>
 
       </div>
@@ -98,8 +103,8 @@ function changeVolume(event: Event) {
         <PictureInPicture2 :size="18" />
 
         {{ detection.video.pipActive
-          ? 'Cerrar ventana flotante'
-          : 'Abrir ventana flotante' }}
+            ? labels.closePiP
+            : labels.openPiP }}
       </button>
 
       <div class="grid grid-cols-2 gap-2">
@@ -117,8 +122,8 @@ function changeVolume(event: Event) {
           <Pause v-else :size="16" />
 
           {{ detection.video.paused
-            ? 'Reproducir'
-            : 'Pausar' }}
+            ? labels.play
+            : labels.pause }}
         </button>
 
         <button
@@ -134,8 +139,8 @@ function changeVolume(event: Event) {
           <Volume2 v-else :size="16" />
 
           {{ detection.video.muted
-            ? 'Activar sonido'
-            : 'Silenciar' }}
+            ? labels.unmute
+            : labels.mute }}
         </button>
 
       </div>
@@ -143,7 +148,7 @@ function changeVolume(event: Event) {
       <div class="space-y-2">
 
         <div class="flex justify-between text-sm">
-          <label for="volume">Volumen</label>
+          <label for="volume">{{ labels.volume }}</label>
 
           <span class="text-zinc-400">
             {{ Math.round(detection.video.volume * 100) }}%
@@ -167,13 +172,13 @@ function changeVolume(event: Event) {
     </template>
 
     <p v-else-if="loading" class="text-sm text-zinc-400">
-      Buscando videos...
+      {{ labels.searching }}
     </p>
 
     <p v-else-if="!error" class="text-sm text-zinc-400">
       {{ detection
-        ? 'No se encontraron videos.'
-        : 'Pulsa actualizar para buscar videos.' }}
+        ? labels.noVideos
+        : labels.scanPrompt }}
     </p>
 
   </section>

@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { useLabels } from '../locales'
+
+const labels = useLabels()
+
 const logoUrl =
   `${import.meta.env.BASE_URL}icons/icon-48.png`
 </script>
@@ -20,7 +24,7 @@ const logoUrl =
       </h1>
 
       <p class="text-xs text-zinc-400">
-        Free Edition
+        {{ labels.freeEdition }}
       </p>
     </div>
 

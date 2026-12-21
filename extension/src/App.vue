@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, watch } from 'vue'
 
 import PopupHeader from './components/PopupHeader.vue'
 import VideoControls from './components/VideoControls.vue'
@@ -14,6 +14,14 @@ import type {
 } from './types/video'
 
 const preferences = usePreferencesStore()
+
+watch(
+  () => preferences.settings.language,
+  (language) => {
+    document.documentElement.lang = language
+  },
+  { immediate: true },
+)
 
 const detection = ref<VideoDetection | null>(null)
 const loading = ref(false)

@@ -44,6 +44,8 @@ export const usePreferencesStore = defineStore(
               Number.isFinite(savedVolume)
                 ? Math.min(100, Math.max(0, savedVolume))
                 : null,
+          language:
+            saved?.language === 'en' ? 'en' : 'es',
         }
       } catch (err) {
         console.error(err)
