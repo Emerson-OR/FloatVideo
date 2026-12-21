@@ -6,9 +6,10 @@ using FloatVideo.Poc.Services;
 Stream input = Console.OpenStandardInput();
 Stream output = Console.OpenStandardOutput();
 
-// Evita que los mensajes de diagnóstico interfieran
-// con el protocolo Native Messaging.
 Console.SetOut(Console.Error);
+
+// Una instancia durante toda la conexion.
+var opacityManager = new OpacityManager();
 
 try
 {
@@ -27,7 +28,8 @@ try
         try
         {
             response = await HandleRequestAsync(
-                request.RootElement
+                request.RootElement,
+                opacityManager
             );
         }
         catch (Exception ex)
@@ -46,9 +48,23 @@ catch (Exception ex)
 {
     Console.Error.WriteLine(ex.Message);
 }
+finally
+{
+    try
+    {
+        opacityManager.RestoreOpacity();
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine(
+            $"Restoration error: {ex.Message}"
+        );
+    }
+}
 
 static async Task<object> HandleRequestAsync(
-    JsonElement request
+    JsonElement request,
+    OpacityManager opacityManager
 )
 {
     if (
@@ -77,18 +93,55 @@ static async Task<object> HandleRequestAsync(
                 host = "FloatVideo.NativeHost"
             };
 
-        case "previewOpacity":
+        case "getStatus":
+        case "getOpacity":
+            return BuildStatus(
+                opacityManager,
+                action
+            );
 
-            if (
-                !request.TryGetProperty(
-                    "opacity",
-                    out var opacityElement
-                ) ||
-                opacityElement.ValueKind != JsonValueKind.Number ||
-                !opacityElement.TryGetInt32(out int opacity) ||
-                opacity < 5 ||
-                opacity > 100
-            )
+        case "setOpacity":
+        {
+            if (!TryReadOpacity(
+                request,
+                minimum: 10,
+                out int opacity))
+            {
+                return new
+                {
+                    ok = false,
+                    error = "Opacity must be between 10 and 100."
+                };
+            }
+
+            opacityManager.SetOpacity(opacity);
+
+            return BuildStatus(
+                opacityManager,
+                "setOpacity"
+            );
+        }
+
+        case "restoreOpacity":
+        {
+            bool restored =
+                opacityManager.RestoreOpacity();
+
+            return new
+            {
+                ok = true,
+                action = "restoreOpacity",
+                restored,
+                active = false
+            };
+        }
+
+        case "previewOpacity":
+        {
+            if (!TryReadOpacity(
+                request,
+                minimum: 5,
+                out int opacity))
             {
                 return new
                 {
@@ -97,21 +150,18 @@ static async Task<object> HandleRequestAsync(
                 };
             }
 
-            var windowManager = new WindowManager();
-
-            var windows =
-                windowManager.GetPictureInPictureWindows();
+            var windows = new WindowManager()
+                .GetPictureInPictureWindows();
 
             if (windows.Count != 1)
             {
                 return new
                 {
                     ok = false,
+                    windowCount = windows.Count,
                     error = "Exactly one PiP window is required."
                 };
             }
-
-            var opacityManager = new OpacityManager();
 
             await opacityManager.PreviewAsync(
                 windows[0],
@@ -125,6 +175,7 @@ static async Task<object> HandleRequestAsync(
                 action = "previewFinished",
                 opacity
             };
+        }
 
         default:
             return new
@@ -133,6 +184,42 @@ static async Task<object> HandleRequestAsync(
                 error = "Unknown action."
             };
     }
+}
+
+static object BuildStatus(
+    OpacityManager opacityManager,
+    string action
+)
+{
+    var status = opacityManager.GetStatus();
+
+    return new
+    {
+        ok = true,
+        action,
+        windowCount = status.WindowCount,
+        active = status.Active,
+        canControl = status.CanControl,
+        opacity = status.Opacity
+    };
+}
+
+static bool TryReadOpacity(
+    JsonElement request,
+    int minimum,
+    out int opacity
+)
+{
+    opacity = 0;
+
+    return request.TryGetProperty(
+               "opacity",
+               out var element
+           ) &&
+           element.ValueKind == JsonValueKind.Number &&
+           element.TryGetInt32(out opacity) &&
+           opacity >= minimum &&
+           opacity <= 100;
 }
 
 static async Task<JsonDocument?> ReadMessageAsync(
@@ -166,7 +253,9 @@ static async Task<JsonDocument?> ReadMessageAsync(
 
     byte[] payload = new byte[(int)length];
 
-    await input.ReadExactlyAsync(payload.AsMemory());
+    await input.ReadExactlyAsync(
+        payload.AsMemory()
+    );
 
     return JsonDocument.Parse(payload);
 }

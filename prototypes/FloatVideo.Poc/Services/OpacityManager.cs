@@ -9,19 +9,74 @@ namespace FloatVideo.Poc.Services;
 
 public sealed class OpacityManager
 {
-    public async Task PreviewAsync(
-        WindowInfo window,
-        int percentage,
-        int seconds,
-        CancellationToken cancellationToken = default
-    )
+    private readonly WindowManager windowManager = new();
+
+    private Snapshot? snapshot;
+
+    private sealed record Snapshot(
+        WindowInfo Window,
+        bool WasLayered,
+        uint ColorKey,
+        byte Alpha,
+        uint Flags
+    );
+
+    public (
+        int WindowCount,
+        bool Active,
+        bool CanControl,
+        int? Opacity
+    ) GetStatus()
     {
-        if (IntPtr.Size != 8)
+        EnsurePlatform();
+
+        DiscardLostTarget();
+
+        var windows =
+            windowManager.GetPictureInPictureWindows();
+
+        bool active = snapshot is not null;
+
+        if (windows.Count != 1)
         {
-            throw new PlatformNotSupportedException(
-                "Esta prueba requiere Windows x64."
+            return (
+                windows.Count,
+                active,
+                false,
+                null
             );
         }
+
+        var window = windows[0];
+
+        if (!IsSameWindow(window) ||
+            (snapshot is not null &&
+             !Matches(snapshot.Window, window)))
+        {
+            return (1, active, false, null);
+        }
+
+        var current = Capture(window);
+
+        int opacity =
+            (current.Flags & Win32.LWA_ALPHA) != 0
+                ? (int)Math.Round(current.Alpha * 100.0 / 255)
+                : 100;
+
+        return (1, active, true, opacity);
+    }
+
+    public void SetOpacity(int percentage)
+    {
+        ApplyOpacity(FindUniqueWindow(), percentage);
+    }
+
+    private void ApplyOpacity(
+        WindowInfo window,
+        int percentage
+    )
+    {
+        EnsurePlatform();
 
         if (percentage < 5 || percentage > 100)
         {
@@ -30,74 +85,51 @@ public sealed class OpacityManager
             );
         }
 
-        var manager = new WindowManager();
+        DiscardLostTarget();
 
-        bool validTarget = manager
-            .GetPictureInPictureWindows()
-            .Any(w =>
-                w.Handle == window.Handle &&
-                w.ProcessId == window.ProcessId
-            );
-
-        if (!validTarget || !IsSameWindow(window))
+        if (!IsSameWindow(window))
         {
             throw new InvalidOperationException(
-                "La ventana PiP ya no está disponible."
+                "PiP window is no longer available."
             );
         }
 
-        IntPtr handle = window.Handle;
-
-        long originalStyle = ReadStyle(handle);
-
-        bool wasLayered =
-            (originalStyle & Win32.WS_EX_LAYERED) != 0;
-
-        uint originalColorKey = 0;
-        byte originalAlpha = 255;
-        uint originalFlags = 0;
-
-        if (wasLayered)
+        if (snapshot is not null &&
+            !Matches(snapshot.Window, window))
         {
-            bool readable = Win32.GetLayeredWindowAttributes(
-                handle,
-                out originalColorKey,
-                out originalAlpha,
-                out originalFlags
+            throw new InvalidOperationException(
+                "Restore the previous window first."
             );
-
-            if (!readable)
-            {
-                throw new InvalidOperationException(
-                    "No se pudieron respaldar los atributos existentes."
-                );
-            }
         }
 
-        byte alpha = (byte)Math.Round(
-            percentage * 255.0 / 100.0
-        );
+        snapshot ??= Capture(window);
 
-        bool addedLayered = false;
+        var original = snapshot;
+        IntPtr handle = window.Handle;
 
         try
         {
-            if (!wasLayered)
+            long style = ReadStyle(handle);
+
+            if ((style & Win32.WS_EX_LAYERED) == 0)
             {
                 WriteStyle(
                     handle,
-                    originalStyle | Win32.WS_EX_LAYERED
+                    style | Win32.WS_EX_LAYERED
                 );
-
-                addedLayered = true;
             }
 
-            bool success = Win32.SetLayeredWindowAttributes(
-                handle,
-                originalColorKey,
-                alpha,
-                originalFlags | Win32.LWA_ALPHA
+            byte alpha = (byte)Math.Round(
+                percentage * 255.0 / 100.0
             );
+
+            bool success =
+                Win32.SetLayeredWindowAttributes(
+                    handle,
+                    original.ColorKey,
+                    alpha,
+                    original.Flags | Win32.LWA_ALPHA
+                );
 
             if (!success)
             {
@@ -105,15 +137,114 @@ public sealed class OpacityManager
                     Marshal.GetLastPInvokeError()
                 );
             }
+        }
+        catch (Exception applyError)
+        {
+            try
+            {
+                RestoreOpacity();
+            }
+            catch (Exception restoreError)
+            {
+                throw new AggregateException(
+                    "Opacity change and restoration failed.",
+                    applyError,
+                    restoreError
+                );
+            }
 
+            throw;
+        }
+    }
+
+    public bool RestoreOpacity()
+    {
+        if (snapshot is null)
+        {
+            return false;
+        }
+
+        var original = snapshot;
+
+        if (!IsSameWindow(original.Window))
+        {
+            snapshot = null;
+            return false;
+        }
+
+        IntPtr handle = original.Window.Handle;
+
+        long style = ReadStyle(handle);
+
+        if (original.WasLayered)
+        {
+            if ((style & Win32.WS_EX_LAYERED) == 0)
+            {
+                WriteStyle(
+                    handle,
+                    style | Win32.WS_EX_LAYERED
+                );
+            }
+
+            bool success =
+                Win32.SetLayeredWindowAttributes(
+                    handle,
+                    original.ColorKey,
+                    original.Alpha,
+                    original.Flags
+                );
+
+            if (!success)
+            {
+                throw new Win32Exception(
+                    Marshal.GetLastPInvokeError()
+                );
+            }
+        }
+        else if ((style & Win32.WS_EX_LAYERED) != 0)
+        {
+            WriteStyle(
+                handle,
+                style & ~Win32.WS_EX_LAYERED
+            );
+        }
+
+        snapshot = null;
+
+        return true;
+    }
+
+    public async Task PreviewAsync(
+        WindowInfo window,
+        int percentage,
+        int seconds,
+        CancellationToken cancellationToken = default
+    )
+    {
+        DiscardLostTarget();
+
+        if (snapshot is not null)
+        {
+            throw new InvalidOperationException(
+                "An opacity session is already active."
+            );
+        }
+
+        if (!Matches(FindUniqueWindow(), window))
+        {
+            throw new InvalidOperationException(
+                "Invalid PiP window."
+            );
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        ApplyOpacity(window, percentage);
+
+        try
+        {
             Console.WriteLine(
                 $"Opacidad aplicada: {percentage}%"
-            );
-
-            Console.WriteLine($"Alpha: {alpha}");
-
-            Console.WriteLine(
-                $"Restauración automática en {seconds} segundos."
             );
 
             await Task.Delay(
@@ -123,45 +254,95 @@ public sealed class OpacityManager
         }
         finally
         {
-            if (IsSameWindow(window))
+            bool restored = RestoreOpacity();
+
+            Console.WriteLine(
+                restored
+                    ? "Configuracion original restaurada."
+                    : "La ventana ya no esta disponible."
+            );
+        }
+    }
+
+    private WindowInfo FindUniqueWindow()
+    {
+        var windows =
+            windowManager.GetPictureInPictureWindows();
+
+        if (windows.Count != 1)
+        {
+            throw new InvalidOperationException(
+                $"Exactly one PiP window is required. Found: {windows.Count}."
+            );
+        }
+
+        return windows[0];
+    }
+
+    private void DiscardLostTarget()
+    {
+        if (snapshot is not null &&
+            !IsSameWindow(snapshot.Window))
+        {
+            snapshot = null;
+        }
+    }
+
+    private static Snapshot Capture(WindowInfo window)
+    {
+        long style = ReadStyle(window.Handle);
+
+        bool layered =
+            (style & Win32.WS_EX_LAYERED) != 0;
+
+        uint colorKey = 0;
+        byte alpha = 255;
+        uint flags = 0;
+
+        if (layered)
+        {
+            bool success =
+                Win32.GetLayeredWindowAttributes(
+                    window.Handle,
+                    out colorKey,
+                    out alpha,
+                    out flags
+                );
+
+            if (!success)
             {
-                if (wasLayered)
-                {
-                    bool restored =
-                        Win32.SetLayeredWindowAttributes(
-                            handle,
-                            originalColorKey,
-                            originalAlpha,
-                            originalFlags
-                        );
-
-                    if (!restored)
-                    {
-                        throw new Win32Exception(
-                            Marshal.GetLastPInvokeError()
-                        );
-                    }
-                }
-                else if (addedLayered)
-                {
-                    long currentStyle = ReadStyle(handle);
-
-                    WriteStyle(
-                        handle,
-                        currentStyle & ~Win32.WS_EX_LAYERED
-                    );
-                }
-
-                Console.WriteLine(
-                    "Configuración original restaurada."
+                throw new InvalidOperationException(
+                    "Could not read existing window attributes."
                 );
             }
-            else
-            {
-                Console.WriteLine(
-                    "La ventana cambió o dejó de existir."
-                );
-            }
+        }
+
+        return new Snapshot(
+            window,
+            layered,
+            colorKey,
+            alpha,
+            flags
+        );
+    }
+
+    private static bool Matches(
+        WindowInfo first,
+        WindowInfo second
+    )
+    {
+        return first.Handle == second.Handle &&
+               first.ProcessId == second.ProcessId;
+    }
+
+    private static void EnsurePlatform()
+    {
+        if (!OperatingSystem.IsWindows() ||
+            IntPtr.Size != 8)
+        {
+            throw new PlatformNotSupportedException(
+                "Windows x64 is required."
+            );
         }
     }
 
