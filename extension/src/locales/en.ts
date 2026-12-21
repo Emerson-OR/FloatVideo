@@ -33,4 +33,13 @@ export const en: Record<keyof typeof es, string> = {
 
   language: 'Language',
   operationError: 'The operation could not be completed.',
+  windowOpacity: 'Window transparency',
+  opacity: 'Opacity',
+  opacityActive: 'Transparency enabled',
+  opacityReady: 'Floating window available',
+  opacityNoWindow: 'Open a floating window.',
+  opacityMultipleWindows: 'Keep only one floating window open.',
+  opacityUnavailable: 'This window cannot be controlled.',
+  opacityConnecting: 'Checking window...', 
+  restoreOpacity: 'Restore opacity',
 }

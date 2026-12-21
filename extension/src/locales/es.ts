@@ -31,4 +31,13 @@ export const es = {
 
   language: 'Idioma',
   operationError: 'No se pudo completar la operación.',
+  windowOpacity: 'Transparencia de ventana',
+  opacity: 'Opacidad',
+  opacityActive: 'Transparencia activa',
+  opacityReady: 'Ventana flotante disponible',
+  opacityNoWindow: 'Abre una ventana flotante.',
+  opacityMultipleWindows: 'Deja abierta una sola ventana flotante.',
+  opacityUnavailable: 'No se puede controlar esta ventana.',
+  opacityConnecting: 'Consultando ventana...',
+  restoreOpacity: 'Restaurar opacidad',
 }

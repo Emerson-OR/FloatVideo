@@ -8,6 +8,8 @@ import PreferencesPanel from './components/PreferencesPanel.vue'
 import { usePreferencesStore } from './stores/preferencesStore'
 import { useVideoController } from './composables/useVideoController'
 
+import OpacityPanel from './components/OpacityPanel.vue'
+
 const preferences = usePreferencesStore()
 
 const {
@@ -37,6 +39,8 @@ watch(
       :error="error"
       @action="execute"
     />
+    
+    <OpacityPanel />
 
     <PreferencesPanel
       :video="detection?.video ?? null"
