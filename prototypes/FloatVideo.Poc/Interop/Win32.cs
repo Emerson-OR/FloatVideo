@@ -42,4 +42,54 @@ internal static class Win32
         IntPtr hWnd,
         out uint processId
     );
+    internal const int GWL_EXSTYLE = -20;
+
+    internal const long WS_EX_LAYERED = 0x00080000;
+
+    internal const uint LWA_ALPHA = 0x00000002;
+
+    [DllImport(
+        "user32.dll",
+        EntryPoint = "GetWindowLongPtrW",
+        SetLastError = true
+    )]
+    internal static extern IntPtr GetWindowLongPtr(
+        IntPtr hWnd,
+        int nIndex
+    );
+
+    [DllImport(
+        "user32.dll",
+        EntryPoint = "SetWindowLongPtrW",
+        SetLastError = true
+    )]
+    internal static extern IntPtr SetWindowLongPtr(
+        IntPtr hWnd,
+        int nIndex,
+        IntPtr dwNewLong
+    );
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool SetLayeredWindowAttributes(
+        IntPtr hWnd,
+        uint crKey,
+        byte bAlpha,
+        uint dwFlags
+    );
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool GetLayeredWindowAttributes(
+        IntPtr hWnd,
+        out uint pcrKey,
+        out byte pbAlpha,
+        out uint pdwFlags
+    );
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool IsWindow(
+        IntPtr hWnd
+    );
 }

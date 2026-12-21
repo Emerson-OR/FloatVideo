@@ -80,4 +80,42 @@ public sealed class WindowManager
 
         return windows.AsReadOnly();
     }
+    public IReadOnlyList<WindowInfo> GetPictureInPictureWindows()
+    {
+        return GetOperaWindows()
+            .Where(IsPictureInPictureWindow)
+            .ToList()
+            .AsReadOnly();
+    }
+
+    private static bool IsPictureInPictureWindow(
+        WindowInfo window)
+    {
+        bool validProcess = string.Equals(
+            window.ProcessName,
+            "opera",
+            StringComparison.OrdinalIgnoreCase
+        );
+
+        bool validClass = string.Equals(
+            window.ClassName,
+            "Chrome_WidgetWin_1",
+            StringComparison.Ordinal
+        );
+
+        bool validTitle =
+            string.Equals(
+                window.Title.Trim(),
+                "Imagen sobre imagen",
+                StringComparison.OrdinalIgnoreCase
+            )
+            ||
+            string.Equals(
+                window.Title.Trim(),
+                "Picture-in-Picture",
+                StringComparison.OrdinalIgnoreCase
+            );
+
+        return validProcess && validClass && validTitle;
+    }
 }
