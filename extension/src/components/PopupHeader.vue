@@ -1,12 +1,18 @@
 <script setup lang="ts">
-import { PictureInPicture2 } from '@lucide/vue'
+const logoUrl =
+  `${import.meta.env.BASE_URL}icons/icon-48.png`
 </script>
 
 <template>
   <header class="flex items-center gap-3">
-    <div class="rounded-xl bg-violet-600 p-3">
-      <PictureInPicture2 :size="24" />
-    </div>
+
+    <img
+      :src="logoUrl"
+      alt=""
+      width="46"
+      height="46"
+      class="shrink-0 rounded-xl"
+    />
 
     <div>
       <h1 class="text-xl font-bold">
@@ -17,5 +23,6 @@ import { PictureInPicture2 } from '@lucide/vue'
         Free Edition
       </p>
     </div>
+
   </header>
 </template>
