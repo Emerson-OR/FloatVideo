@@ -1,19 +1,21 @@
 <script setup lang="ts">
-import { ref, onMounted, watch } from 'vue'
+import { watch } from 'vue'
 
 import PopupHeader from './components/PopupHeader.vue'
 import VideoControls from './components/VideoControls.vue'
 import PreferencesPanel from './components/PreferencesPanel.vue'
 
-import { runVideoAction } from './services/videoService'
 import { usePreferencesStore } from './stores/preferencesStore'
-
-import type {
-  VideoAction,
-  VideoDetection,
-} from './types/video'
+import { useVideoController } from './composables/useVideoController'
 
 const preferences = usePreferencesStore()
+
+const {
+  detection,
+  loading,
+  error,
+  execute,
+} = useVideoController()
 
 watch(
   () => preferences.settings.language,
@@ -22,44 +24,6 @@ watch(
   },
   { immediate: true },
 )
-
-const detection = ref<VideoDetection | null>(null)
-const loading = ref(false)
-const error = ref('')
-
-async function execute(
-  action: VideoAction = 'detect',
-  volume = 0,
-) {
-  if (loading.value) return
-
-  loading.value = true
-  error.value = ''
-
-  try {
-    const result = await runVideoAction(action, volume)
-
-    detection.value = result
-    error.value = result.actionError || ''
-  } catch (err) {
-    console.error(err)
-
-    error.value =
-      err instanceof Error
-        ? err.message
-        : 'No se pudo controlar el video.'
-  } finally {
-    loading.value = false
-  }
-}
-
-onMounted(async () => {
-  await preferences.load()
-
-  if (preferences.settings.autoDetectOnOpen) {
-    await execute('detect')
-  }
-})
 </script>
 
 <template>
