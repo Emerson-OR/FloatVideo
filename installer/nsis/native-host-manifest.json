@@ -1,0 +1,9 @@
+{
+  "name": "com.floatvideo.native_host",
+  "description": "FloatVideo Companion",
+  "path": "FloatVideo.NativeHost.exe",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://nlhegjcnclolnjdfhmcdibmpildokill/"
+  ]
+}
