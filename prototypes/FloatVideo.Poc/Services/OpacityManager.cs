@@ -9,9 +9,12 @@ namespace FloatVideo.Poc.Services;
 
 public sealed class OpacityManager
 {
+    private readonly object sync = new();
     private readonly WindowManager windowManager = new();
 
     private Snapshot? snapshot;
+    private Timer? maintenanceTimer;
+    private int? desiredOpacity;
 
     private sealed record Snapshot(
         WindowInfo Window,
@@ -27,6 +30,19 @@ public sealed class OpacityManager
         bool CanControl,
         int? Opacity
     ) GetStatus()
+    {
+        lock (sync)
+        {
+            return GetStatusCore();
+        }
+    }
+
+    private (
+        int WindowCount,
+        bool Active,
+        bool CanControl,
+        int? Opacity
+    ) GetStatusCore()
     {
         EnsurePlatform();
 
@@ -68,7 +84,64 @@ public sealed class OpacityManager
 
     public void SetOpacity(int percentage)
     {
-        ApplyOpacity(FindUniqueWindow(), percentage);
+        lock (sync)
+        {
+            ApplyOpacity(FindUniqueWindow(), percentage);
+            desiredOpacity = percentage;
+            maintenanceTimer ??= new Timer(
+                _ => MaintainOpacity(),
+                null,
+                TimeSpan.FromMilliseconds(50),
+                TimeSpan.FromMilliseconds(50)
+            );
+        }
+    }
+
+    private void MaintainOpacity()
+    {
+        lock (sync)
+        {
+            if (snapshot is null || desiredOpacity is null)
+            {
+                return;
+            }
+
+            if (!IsSameWindow(snapshot.Window))
+            {
+                snapshot = null;
+                StopMaintenance();
+                return;
+            }
+
+            try
+            {
+                var current = Capture(snapshot.Window);
+                byte alpha = (byte)Math.Round(
+                    desiredOpacity.Value * 255.0 / 100.0
+                );
+
+                if (!current.WasLayered ||
+                    (current.Flags & Win32.LWA_ALPHA) == 0 ||
+                    current.Alpha != alpha)
+                {
+                    ApplyOpacity(snapshot.Window, desiredOpacity.Value);
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine(
+                    $"Opacity maintenance failed: {ex.Message}"
+                );
+                StopMaintenance();
+            }
+        }
+    }
+
+    private void StopMaintenance()
+    {
+        desiredOpacity = null;
+        maintenanceTimer?.Dispose();
+        maintenanceTimer = null;
     }
 
     private void ApplyOpacity(
@@ -159,6 +232,16 @@ public sealed class OpacityManager
 
     public bool RestoreOpacity()
     {
+        lock (sync)
+        {
+            return RestoreOpacityCore();
+        }
+    }
+
+    private bool RestoreOpacityCore()
+    {
+        StopMaintenance();
+
         if (snapshot is null)
         {
             return false;
@@ -285,6 +368,7 @@ public sealed class OpacityManager
             !IsSameWindow(snapshot.Window))
         {
             snapshot = null;
+            StopMaintenance();
         }
     }
 
