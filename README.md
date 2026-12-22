@@ -115,6 +115,30 @@ extension ID.
 
 Do not disable Windows security protections to run FloatVideo.
 
+## Local setup with AI assistants
+
+FloatVideo can be built and executed locally without
+downloading a precompiled installer.
+
+For installation instructions, see:
+
+- [Local Setup Guide](docs/LOCAL_SETUP.md)
+- [AI Agent Instructions](AGENTS.md)
+
+You can ask an AI coding assistant to inspect this repository
+and guide you through the local setup process.
+
+Example prompt:
+
+> Read README.md, AGENTS.md and docs/LOCAL_SETUP.md.
+> Help me build and configure FloatVideo on my Windows
+> computer, following the project's security guidelines.
+
+This development workflow does not require purchasing
+a license or using the experimental installer.
+
+Windows security protections must remain enabled.
+
 ## Roadmap
 
 - [x] Browser extension
