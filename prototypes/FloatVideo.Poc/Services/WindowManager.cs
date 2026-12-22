@@ -114,12 +114,6 @@ public sealed class WindowManager
                 window.Title.Trim(),
                 "Picture-in-Picture",
                 StringComparison.OrdinalIgnoreCase
-            )
-            ||
-            string.Equals(
-                window.Title.Trim(),
-                "FloatVideo Picture-in-Picture",
-                StringComparison.OrdinalIgnoreCase
             );
 
         return validProcess && validClass && validTitle;

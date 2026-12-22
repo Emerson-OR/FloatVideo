@@ -10,9 +10,11 @@ Console.SetOut(Console.Error);
 
 // Una instancia durante toda la conexion.
 var opacityManager = new OpacityManager();
+var overlay = new FloatingMenuOverlay(opacityManager);
 
 try
 {
+    overlay.Start();
     while (true)
     {
         using JsonDocument? request =
@@ -50,6 +52,7 @@ catch (Exception ex)
 }
 finally
 {
+    overlay.Dispose();
     try
     {
         opacityManager.RestoreOpacity();

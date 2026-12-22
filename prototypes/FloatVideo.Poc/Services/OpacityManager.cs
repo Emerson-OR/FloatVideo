@@ -13,8 +13,19 @@ public sealed class OpacityManager
     private readonly WindowManager windowManager = new();
 
     private Snapshot? snapshot;
-    private Timer? maintenanceTimer;
+    private System.Threading.Timer? maintenanceTimer;
     private int? desiredOpacity;
+
+    public int? RequestedOpacity
+    {
+        get
+        {
+            lock (sync)
+            {
+                return desiredOpacity;
+            }
+        }
+    }
 
     private sealed record Snapshot(
         WindowInfo Window,
@@ -88,11 +99,11 @@ public sealed class OpacityManager
         {
             ApplyOpacity(FindUniqueWindow(), percentage);
             desiredOpacity = percentage;
-            maintenanceTimer ??= new Timer(
+            maintenanceTimer ??= new System.Threading.Timer(
                 _ => MaintainOpacity(),
                 null,
-                TimeSpan.FromMilliseconds(50),
-                TimeSpan.FromMilliseconds(50)
+                TimeSpan.FromMilliseconds(10),
+                TimeSpan.FromMilliseconds(10)
             );
         }
     }

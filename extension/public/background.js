@@ -5,6 +5,8 @@ let pending = null
 let queue = Promise.resolve()
 let lifecycleTimer = null
 let active = false
+let windowAvailable = false
+let startupUntil = 0
 
 function clearLifecycleTimer() {
   clearTimeout(lifecycleTimer)
@@ -18,6 +20,7 @@ function closeConnection(message = 'Native host disconnected.') {
 
   port = null
   active = false
+  windowAvailable = false
 
   if (pending) {
     const request = pending
@@ -38,7 +41,8 @@ function scheduleLifecycle() {
   lifecycleTimer = setTimeout(() => {
     lifecycleTimer = null
 
-    if (active) {
+    if (active || windowAvailable ||
+        Date.now() < startupUntil) {
       enqueueRequest({
         action: 'getStatus',
       }).catch(error => {
@@ -47,7 +51,7 @@ function scheduleLifecycle() {
     } else if (!pending) {
       closeConnection()
     }
-  }, active ? 5000 : 15000)
+  }, active || windowAvailable ? 5000 : 1000)
 }
 
 function getPort() {
@@ -57,6 +61,7 @@ function getPort() {
     chrome.runtime.connectNative(HOST_NAME)
 
   port = connection
+  startupUntil = Date.now() + 15000
 
   connection.onMessage.addListener(message => {
     if (port !== connection || !pending) {
@@ -87,6 +92,7 @@ function getPort() {
       typeof message.active === 'boolean'
     ) {
       active = message.active
+      windowAvailable = message.windowCount === 1
       scheduleLifecycle()
     }
 
@@ -102,6 +108,7 @@ function getPort() {
 
     port = null
     active = false
+    windowAvailable = false
 
     clearLifecycleTimer()
 

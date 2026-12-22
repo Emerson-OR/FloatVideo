@@ -2,7 +2,6 @@ import type {
   VideoAction,
   VideoDetection,
 } from '../types/video'
-import { toggleFloatingPlayer } from './floatingPlayer'
 
 export async function runVideoAction(
   action: VideoAction = 'detect',
@@ -18,13 +17,11 @@ export async function runVideoAction(
     throw new Error('No hay una pestaña activa disponible.')
   }
 
-  let floatingError = ''
   if (action === 'togglePiP') {
-    const [floatingResult] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: toggleFloatingPlayer,
+    await chrome.runtime.sendMessage({
+      target: 'floatvideo-opacity',
+      action: 'getStatus',
     })
-    floatingError = floatingResult?.result?.error || ''
   }
 
   const results = await chrome.scripting.executeScript({
@@ -32,7 +29,7 @@ export async function runVideoAction(
       tabId: tab.id,
     },
 
-    args: [action === 'togglePiP' ? 'detect' : action, volume],
+    args: [action, volume],
 
     func: async (
       action: VideoAction,
@@ -54,20 +51,11 @@ export async function runVideoAction(
       })
 
       const pipElement = document.pictureInPictureElement
-      const floatingWindow = (window as Window & {
-        documentPictureInPicture?: { window: Window | null }
-      }).documentPictureInPicture?.window
-      const floatingVideo = floatingWindow && !floatingWindow.closed
-        ? floatingWindow.document.querySelector(
-          'video[data-floatvideo-player]'
-        ) as HTMLVideoElement | null
-        : null
 
       const video =
-        floatingVideo ??
-        (pipElement instanceof HTMLVideoElement
+        pipElement instanceof HTMLVideoElement
           ? pipElement
-          : videos[0])
+          : videos[0]
 
       if (!video) {
         return {
@@ -101,6 +89,23 @@ export async function runVideoAction(
             )
             break
 
+          case 'togglePiP':
+            if (document.pictureInPictureElement) {
+              await document.exitPictureInPicture()
+            } else {
+              if (
+                !document.pictureInPictureEnabled ||
+                video.disablePictureInPicture ||
+                typeof video.requestPictureInPicture !== 'function'
+              ) {
+                throw new Error(
+                  'Picture-in-Picture no está disponible para este video.'
+                )
+              }
+
+              await video.requestPictureInPicture()
+            }
+            break
         }
       } catch (err) {
         actionError =
@@ -129,16 +134,12 @@ export async function runVideoAction(
           volume: video.volume,
 
           pipActive:
-            document.pictureInPictureElement === video ||
-            floatingVideo === video,
+            document.pictureInPictureElement === video,
 
           pipAvailable:
-            !!(window as Window & {
-              documentPictureInPicture?: object
-            }).documentPictureInPicture ||
-            (document.pictureInPictureEnabled &&
-              !video.disablePictureInPicture &&
-              typeof video.requestPictureInPicture === 'function'),
+            document.pictureInPictureEnabled &&
+            !video.disablePictureInPicture &&
+            typeof video.requestPictureInPicture === 'function',
         },
       }
     },
@@ -150,7 +151,6 @@ export async function runVideoAction(
     throw new Error('No se recibió información del video.')
   }
 
-  if (floatingError) result.actionError = floatingError
   return result
 }
 
